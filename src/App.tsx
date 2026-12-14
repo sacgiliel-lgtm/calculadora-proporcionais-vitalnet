@@ -37,6 +37,11 @@ const dateFrom = (s: string) => {
 const dayDiff = (a: string, b: string) => Math.round((dateFrom(b).getTime() - dateFrom(a).getTime()) / 86400000);
 const dateBR = (s: string) => (s ? dateFrom(s).toLocaleDateString("pt-BR") : "—");
 const moneyNumber = (s: string) => Number(s.replace(/\./g, "").replace(",", ".").replace(/[^0-9.-]/g, "")) || 0;
+const formatMoneyInput = (value: string) => {
+  const digits = value.replace(/\D/g, "");
+  if (!digits) return "";
+  return (Number(digits) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
 const round5 = (n: number) => Math.round(n / 5) * 5;
 // Reativação: teto de dias cobrados entre a reativação e o próximo vencimento
 const MAX_FUTURE_DAYS = 30;
@@ -106,6 +111,7 @@ function Field({
   hint,
   placeholder,
   prefix,
+  currency = false,
   required = true,
   isSample = false,
   warning,
@@ -118,6 +124,7 @@ function Field({
   hint?: string;
   placeholder?: string;
   prefix?: string;
+  currency?: boolean;
   required?: boolean;
   isSample?: boolean;
   warning?: string;
@@ -157,11 +164,13 @@ function Field({
       <div className={`input-wrap ${prefix ? "has-prefix" : ""} ${isEmpty ? "invalid" : ""} ${hasWarning ? "warn" : ""}`}>
         {prefix && <span className="input-prefix">{prefix}</span>}
         <input
-          type={type}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
+          type={currency ? "text" : type}
+          inputMode={currency ? "decimal" : undefined}
+          value={currency ? formatMoneyInput(value) : value}
+          onChange={(e) => onChange(currency ? formatMoneyInput(e.target.value) : e.target.value)}
           placeholder={placeholder}
           aria-invalid={isEmpty}
+          autoComplete={currency ? "off" : undefined}
         />
       </div>
       {isEmpty ? (
@@ -521,6 +530,7 @@ export default function App() {
             <Field
               label="Valor da mensalidade"
               prefix="R$"
+              currency
               value={monthly}
               onChange={(v) => {
                 markEdited("monthly");
@@ -668,6 +678,7 @@ export default function App() {
           <Field
             label="Mensalidade atual"
             prefix="R$"
+            currency
             value={oldPlan}
             onChange={(v) => {
               markEdited("oldPlan");
@@ -679,6 +690,7 @@ export default function App() {
           <Field
             label="Nova mensalidade"
             prefix="R$"
+            currency
             value={newPlan}
             onChange={(v) => {
               markEdited("newPlan");
