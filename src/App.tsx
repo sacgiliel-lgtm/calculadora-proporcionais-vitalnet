@@ -634,6 +634,7 @@ export default function App() {
             <Field
               label="Valor da mensalidade"
               prefix="R$"
+              currency
               value={monthly}
               onChange={(v) => {
                 markEdited("monthly");
