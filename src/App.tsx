@@ -49,14 +49,26 @@ const safe = (n: number) => Number(n.toFixed(2));
 
 const DEFAULTS = {
   monthly: "80,00",
-  due: "2026-10-29",
-  blocked: "2026-11-06",
-  nextDue: "2026-11-29",
-  oldDue: "2026-11-25",
-  newDue: "2026-12-10",
   oldPlan: "100,00",
   newPlan: "160,00",
-  upgradeDue: "2026-12-10",
+};
+
+// Gera datas de exemplo relativas ao dia atual, preservando os intervalos do cenário original.
+const addDaysISO = (date: string, days: number) => {
+  const result = dateFrom(date);
+  result.setDate(result.getDate() + days);
+  return `${result.getFullYear()}-${String(result.getMonth() + 1).padStart(2, "0")}-${String(result.getDate()).padStart(2, "0")}`;
+};
+const getDefaultDates = () => {
+  const reference = today();
+  return {
+    due: addDaysISO(reference, -8),
+    blocked: reference,
+    nextDue: addDaysISO(reference, 23),
+    oldDue: reference,
+    newDue: addDaysISO(reference, 15),
+    upgradeDue: addDaysISO(reference, 15),
+  };
 };
 
 const modes: { id: Mode; label: string; short: string; badge: string; icon: JSX.Element }[] = [
@@ -206,17 +218,17 @@ function ResultLine({
 export default function App() {
   const [mode, setMode] = useState<Mode>("reativacao");
   const [monthly, setMonthly] = useState(DEFAULTS.monthly);
-  const [due, setDue] = useState(DEFAULTS.due);
-  const [blocked, setBlocked] = useState(DEFAULTS.blocked);
+  const [due, setDue] = useState(() => getDefaultDates().due);
+  const [blocked, setBlocked] = useState(() => getDefaultDates().blocked);
   const [reactivation, setReactivation] = useState(() => today());
-  const [nextDue, setNextDue] = useState(DEFAULTS.nextDue);
+  const [nextDue, setNextDue] = useState(() => getDefaultDates().nextDue);
   const [extraDays, setExtraDays] = useState(0);
-  const [oldDue, setOldDue] = useState(DEFAULTS.oldDue);
-  const [newDue, setNewDue] = useState(DEFAULTS.newDue);
+  const [oldDue, setOldDue] = useState(() => getDefaultDates().oldDue);
+  const [newDue, setNewDue] = useState(() => getDefaultDates().newDue);
   const [oldPlan, setOldPlan] = useState(DEFAULTS.oldPlan);
   const [newPlan, setNewPlan] = useState(DEFAULTS.newPlan);
   const [equipmentDate, setEquipmentDate] = useState("");
-  const [upgradeDue, setUpgradeDue] = useState(DEFAULTS.upgradeDue);
+  const [upgradeDue, setUpgradeDue] = useState(() => getDefaultDates().upgradeDue);
   const [sampleFlags, setSampleFlags] = useState({
     monthly: true,
     due: true,
@@ -496,18 +508,19 @@ export default function App() {
   };
 
   const resetFields = () => {
+    const defaultDates = getDefaultDates();
     setMonthly(DEFAULTS.monthly);
-    setDue(DEFAULTS.due);
-    setBlocked(DEFAULTS.blocked);
+    setDue(defaultDates.due);
+    setBlocked(defaultDates.blocked);
     setReactivation(today());
-    setNextDue(DEFAULTS.nextDue);
+    setNextDue(defaultDates.nextDue);
     setExtraDays(0);
-    setOldDue(DEFAULTS.oldDue);
-    setNewDue(DEFAULTS.newDue);
+    setOldDue(defaultDates.oldDue);
+    setNewDue(defaultDates.newDue);
     setOldPlan(DEFAULTS.oldPlan);
     setNewPlan(DEFAULTS.newPlan);
     setEquipmentDate("");
-    setUpgradeDue(DEFAULTS.upgradeDue);
+    setUpgradeDue(defaultDates.upgradeDue);
     setSampleFlags({
       monthly: true,
       due: true,
