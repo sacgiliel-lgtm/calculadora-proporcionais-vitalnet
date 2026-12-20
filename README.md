@@ -24,6 +24,7 @@ Aplicação web **interna** da **Vital Net Telecom** para a equipe de **Atendime
 - [Como executar localmente](#como-executar-localmente)
 - [Scripts disponíveis](#scripts-disponíveis)
 - [Build, CI e deploy](#build-ci-e-deploy)
+- [Variáveis de ambiente](#variáveis-de-ambiente)
 - [Como alterar as regras de negócio](#como-alterar-as-regras-de-negócio)
 - [Privacidade e armazenamento de dados](#privacidade-e-armazenamento-de-dados)
 - [Limitações conhecidas](#limitações-conhecidas)
@@ -138,6 +139,8 @@ Total    = 80,00 + 40,00 + 1,20 = R$ 121,20
 
 Depois do ajuste, o cliente volta a pagar só a mensalidade, no novo dia de vencimento.
 
+> As mensagens ao cliente deste módulo **detalham a taxa de R$ 1,20** (mensalidade + proporcional + taxa) e pedem a confirmação do assinante antes da alteração.
+
 ### 3. Upgrade de plano
 
 Usado na migração para um plano superior (modelo pré-pago). Cobra proporcionalmente **apenas a diferença** entre os planos até o próximo vencimento, somada à nova mensalidade, **uma única vez**.
@@ -179,6 +182,8 @@ V_prop    = round5(30,00)   = R$ 30,00
 Total     = 160,00 + 30,00  = R$ 190,00
 ```
 
+> As mensagens deste módulo incluem o aviso de **renovação contratual por 12 meses** (com possibilidade de multa rescisória antes do prazo), reforçam que o proporcional é cobrado **uma única vez** e solicitam o documento do titular (CNH ou RG frente e verso, mais CPF) para gerar o link de assinatura.
+
 ## Validações e avisos
 
 A aplicação separa **erros** (bloqueiam a geração das mensagens e o salvamento) de **avisos** (apenas alertam).
@@ -194,18 +199,30 @@ A aplicação separa **erros** (bloqueiam a geração das mensagens e o salvamen
 | Reativação: reativação **depois** do próximo vencimento | Aviso | Campo em amarelo, badge `Confira`; nenhum dia futuro é contado |
 | Reativação: próximo vencimento a **mais de 30 dias** da reativação | Aviso | Campo em amarelo; a contagem futura é limitada a 30 dias (a mensagem informa o teto) |
 
+> **Atenção (Upgrade de plano):** o campo *Mensalidade atual* aparece em vermelho quando vazio, mas o cálculo não é bloqueado: o valor vazio é lido como `R$ 0,00` e o proporcional passa a incidir sobre a nova mensalidade inteira. Preencha sempre os dois valores (veja [Limitações conhecidas](#limitações-conhecidas)).
+
 Enquanto houver erro, os botões **Salvar simulação no histórico**, **Copiar mensagem** e **Copiar p/ Protocolo** ficam desabilitados e a caixa de texto permanece vazia. Isso evita copiar um texto com `R$ 0,00` e datas `—`. Os avisos de data aparecem também como resumo no painel de resultado, e o cálculo segue disponível.
 
 ## Funcionalidades da interface
 
 - **Três módulos de cálculo** na barra lateral: Reativação, Troca de vencimento e Upgrade de plano.
 - **Cálculo em tempo real:** memória de cálculo, comparativo e mensagens atualizam a cada digitação.
-- **Dados de exemplo sinalizados:** os campos iniciam com valores demonstrativos marcados com a badge **`Exemplo`** e um banner no topo do formulário. A badge some do campo assim que ele é editado.
+- **Dados de exemplo sinalizados:** os campos iniciam com valores demonstrativos marcados com a badge **`Exemplo`** e um banner no topo do formulário. A badge some do campo assim que ele é editado. Os valores monetários de exemplo são `R$ 80,00` (mensalidade), `R$ 100,00` (plano atual) e `R$ 160,00` (novo plano). As **datas de exemplo são relativas ao dia de hoje**, não fixas:
+
+  | Campo | Data de exemplo |
+  |-------|-----------------|
+  | Vencimento do boleto considerado (Reativação) | hoje − 8 dias |
+  | Data efetiva do bloqueio (Reativação) | hoje |
+  | Próximo vencimento (Reativação) | hoje + 23 dias |
+  | Vencimento atual (Troca de vencimento) | hoje |
+  | Novo vencimento (Troca de vencimento) | hoje + 15 dias |
+  | Próximo vencimento (Upgrade) | hoje + 15 dias |
+
   - **`Limpar campos`** zera o formulário do módulo ativo para um novo atendimento.
   - **`Restaurar exemplo`** devolve os valores demonstrativos.
   - A **Data da reativação** nunca é tratada como exemplo: vem com a data de hoje, inclusive depois de `Limpar campos`.
 - **Dias adicionais manuais** (Reativação): campo opcional para somar dias de desbloqueio ou ajuste. A soma aparece discriminada na memória de cálculo, nas mensagens e no histórico (por exemplo `9 (8+1) + 5 dias`).
-- **Comparativo antes × depois:** cartão posicionado logo abaixo do total a pagar (`total-card`), contrastando o **Cenário atual** com o **Cenário ajustado** e exibindo um *badge* com a diferença financeira entre eles.
+- **Comparativo antes × depois:** cartão posicionado logo abaixo do total a pagar (`total-card`), contrastando o **Cenário atual** com o **Cenário ajustado** e exibindo um *badge* com a diferença financeira entre eles. O badge só aparece com o cálculo válido e muda por módulo: na **Reativação** compara o total com a mensalidade (`Igual à mensalidade`, `+R$ x` ou `−R$ x vs. mensalidade`); na **Troca de vencimento** mostra o acréscimo no primeiro boleto (`+R$ x no 1º boleto`); no **Upgrade** mostra o proporcional único somado à diferença mensal (`+R$ x único + R$ y/mês`).
 - **Múltiplos formatos de mensagem e registro (Passo 03):**
   - **WhatsApp:** texto direto e claro formatado para envio ao cliente, exibindo diretamente o valor final arredondado (sem citar valor bruto ou arredondamento).
   - **Protocolo / ERP:** resumo técnico em linha única otimizado para colar no relato do atendimento no Voalle, mantendo os valores bruto e arredondado. Pode ser copiado a qualquer momento pelo botão de atalho **`Copiar p/ Protocolo`**, mesmo enquanto outra aba estiver ativa.
@@ -213,8 +230,8 @@ Enquanto houver erro, os botões **Salvar simulação no histórico**, **Copiar 
   - **Aviso interno no rodapé do painel:** lembra o atendente quando o texto exibe apenas o valor final arredondado (abas de cliente) ou ambos os valores (aba de protocolo).
 - **Dicas contextuais (`?`)** em campos cuja regra não é óbvia, como o *Vencimento do boleto considerado*.
 - **Modal "Como funciona o cálculo":** explica passo a passo a conta com os valores reais da simulação ativa. Fecha pelo `×`, por clique fora ou pela tecla `Esc`.
-- **Histórico local persistente:** guarda até **60** simulações, as mais recentes primeiro. Abre numa **gaveta lateral** (fecha com `×`, clique fora ou `Esc`) e permite limpar tudo, com confirmação.
-- **Avisos (toasts)** que desaparecem sozinhos após alguns segundos e podem ser dispensados com um clique.
+- **Histórico local persistente:** guarda até **60** simulações, as mais recentes primeiro. Cada registro guarda o tipo de cálculo, a data do salvamento, o total e um resumo numérico. Abre numa **gaveta lateral** (fecha com `×`, clique fora ou `Esc`) e permite limpar tudo, com confirmação do navegador. Não há exclusão individual nem reabertura de um registro no formulário.
+- **Avisos (toasts)** que desaparecem sozinhos após 4,5 segundos e podem ser dispensados com um clique.
 - **Acessibilidade básica:** `aria-label`s, `role="dialog"`, `role="tablist"`, foco movido para o botão de fechar ao abrir a gaveta, tooltips acessíveis por teclado e respeito a `prefers-reduced-motion`.
 - **Design responsivo** para desktop e celular (breakpoints em 1100 px e 760 px).
 
@@ -223,7 +240,7 @@ Enquanto houver erro, os botões **Salvar simulação no histórico**, **Copiar 
 - **React 18** e **TypeScript 5** (modo `strict`)
 - **Vite 5** com `@vitejs/plugin-react`
 - **CSS puro** com Custom Properties, na identidade visual da Vital Net Telecom (paleta extraída da logo; fontes *Plus Jakarta Sans* e *Inter*, via Google Fonts)
-- **Web Storage API** (`localStorage`) e **Clipboard API** (`navigator.clipboard`)
+- **Web Storage API** (`localStorage` para histórico e aba de mensagem; `sessionStorage` para o aviso de acesso), **Clipboard API** (`navigator.clipboard`) e **Fetch API** (aviso de acesso opcional)
 - Sem bibliotecas de UI, de datas ou de estado: nenhuma dependência além de `react` e `react-dom`
 
 ## Estrutura do projeto
@@ -239,12 +256,12 @@ calculadora-proporcionais-vitalnet/
 ├── public/
 │   └── favicon.svg            # Cópia do favicon (não é usada: veja "Limitações conhecidas")
 ├── src/
-│   ├── App.tsx                # Cálculos, estados, validações, comparativo, modal, gaveta de histórico e mensagens por canal
-│   ├── index.css              # Estilos globais, tema, responsividade e estados de validação
+│   ├── App.tsx                # Todo o app em um só arquivo (~1.500 linhas): cálculos, estados, validações, comparativo, modal, gaveta de histórico e mensagens por canal
+│   ├── index.css              # Estilos globais, tema, responsividade e estados de validação (~2.260 linhas)
 │   └── main.tsx               # Ponto de entrada React
-├── index.html                 # Documento HTML raiz (pt-BR, meta tags e favicon)
+├── index.html                 # Documento HTML raiz (pt-BR, meta tags, `noindex` e favicon)
 ├── package.json               # Dependências e scripts
-├── render.yaml                # Blueprint de deploy no Render (site estático)
+├── render.yaml                # Blueprint de deploy no Render (site estático, rewrite e cabeçalho X-Robots-Tag)
 ├── tsconfig.json              # Configuração do TypeScript
 ├── vite.config.ts             # Configuração do Vite (publicDir: "images")
 └── README.md                  # Este documento
@@ -279,7 +296,7 @@ Acesse o endereço exibido no terminal (normalmente `http://localhost:5173`). O 
 
 ## Build, CI e deploy
 
-**Integração contínua.** O workflow [`build.yml`](.github/workflows/build.yml) roda a cada push ou pull request na branch `main`: faz checkout, configura o Node 20, executa `npm install` e `npm run build`. Um erro de tipos do TypeScript derruba o build.
+**Integração contínua.** O workflow [`build.yml`](.github/workflows/build.yml) roda a cada push ou pull request na branch `main`: faz checkout, configura o Node 20, executa `npm install` e `npm run build`. Um erro de tipos do TypeScript derruba o build. Como o repositório não versiona `package-lock.json`, a CI usa `npm install` (e não `npm ci`), então as versões das dependências seguem os intervalos do `package.json` e podem variar entre execuções.
 
 **Deploy.** O arquivo [`render.yaml`](render.yaml) descreve um site estático no [Render](https://render.com):
 
@@ -290,13 +307,40 @@ services:
     runtime: static
     buildCommand: npm install && npm run build
     staticPublishPath: ./dist
+    headers:
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow, noarchive
     routes:
       - type: rewrite
         source: /*
         destination: /index.html
 ```
 
+O bloco `headers` envia `X-Robots-Tag: noindex, nofollow, noarchive` em todas as respostas, reforçando a `<meta name="robots">` do `index.html` para que buscadores não indexem a ferramenta interna. Se publicar em outra hospedagem, replique esse cabeçalho.
+
 Para publicar, crie um *Blueprint* no Render apontando para este repositório. Qualquer hospedagem de arquivos estáticos (Netlify, Vercel, GitHub Pages, Nginx etc.) também serve: publique o conteúdo de `dist/`. Como o app tem uma única rota, a regra de rewrite é opcional.
+
+## Variáveis de ambiente
+
+A aplicação lê uma única variável, **opcional**. O Vite só expõe variáveis com prefixo `VITE_` e as **embute no JavaScript durante o build**, então ela precisa existir no momento de `npm run build` (no Render, em *Environment*) e vale para aquele build.
+
+| Variável | Obrigatória | Função |
+|----------|:-----------:|--------|
+| `VITE_ACCESS_NOTIFY_URL` | Não | URL que recebe um aviso de acesso (`POST`, sem corpo) quando o app é aberto. Sem a variável, nada é enviado. |
+
+Exemplo para desenvolvimento local, em um arquivo `.env.local` (não versionado; o repositório não traz `.env.example`):
+
+```bash
+VITE_ACCESS_NOTIFY_URL=https://exemplo.interno/aviso-de-acesso
+```
+
+Comportamento do aviso:
+
+- É enviado no máximo **uma vez por sessão do navegador** (controle pela chave `vitalnet-notified` no `sessionStorage`).
+- A requisição é um `POST` com `keepalive`, **sem corpo e sem dados da simulação ou do cliente**.
+- Falhas são ignoradas em silêncio. Se o endpoint não aceitar a origem do app (CORS) ou estiver fora do ar, a chamada falha e o aviso pode ser reenviado nos carregamentos seguintes da mesma sessão.
+- Como a URL vai embutida no código publicado, **qualquer pessoa que abra o site consegue lê-la**. Não use endereços com token ou segredo.
 
 ## Como alterar as regras de negócio
 
@@ -307,10 +351,14 @@ Todas as regras ficam em `src/App.tsx`:
 | Divisor comercial (`30`) | Chamadas `safe(m / 30)` e `safe(difference / 30)` em `calc`, e os textos de explicação e de mensagem |
 | Múltiplo de arredondamento (`5`) | Função `round5` |
 | Taxa de boleto (`R$ 1,20`) | Constante `fee = 1.2` em `calc` (modo `vencimento`), mais as ocorrências literais `R$ 1,20` nas mensagens, no modal e na tela de resultado |
-| Valores de exemplo | Objeto `DEFAULTS` |
+| Teto de dias futuros na Reativação (30) | Constante `MAX_FUTURE_DAYS` |
+| Valores monetários de exemplo | Objeto `DEFAULTS` |
+| Datas de exemplo (relativas a hoje) | Função `getDefaultDates` |
 | Textos por canal (`whatsapp`, `protocolo`, `formal`) | Objeto `messagesByChannel` (`useMemo`) |
 | Limite do histórico (60) | `.slice(0, 60)` em `save` |
-| Chaves do `localStorage` | `"vitalnet-proportional-history"` e `"vitalnet-proportional-channel"` |
+| Tempo de exibição dos avisos (4,5 s) | `setTimeout(..., 4500)` no efeito de `toast` |
+| Variável do aviso de acesso | `VITE_ACCESS_NOTIFY_URL`, no primeiro `useEffect` de `App` |
+| Chaves de armazenamento | `localStorage`: `"vitalnet-proportional-history"` e `"vitalnet-proportional-channel"`; `sessionStorage`: `"vitalnet-notified"` |
 | Cores e tipografia | Variáveis `:root` em `src/index.css` |
 
 Ao mudar uma regra, ajuste também os textos do modal "Como funciona o cálculo" e das mensagens, para que a explicação continue batendo com a conta.
@@ -318,8 +366,9 @@ Ao mudar uma regra, ajuste também os textos do modal "Como funciona o cálculo"
 ## Privacidade e armazenamento de dados
 
 - **Cálculos locais no navegador.** Todo o cálculo roda localmente no navegador do atendente, sem envio de dados financeiros ou cadastrais de clientes a servidores externos.
-- **Telemetria opcional de acesso.** Caso a variável de ambiente `VITE_ACCESS_WEBHOOK_URL` esteja configurada com uma URL HTTP válida, é enviado apenas um aviso simples de acesso contendo data e hora, sem qualquer dado da simulação ou do cliente.
-- **Preferências e histórico local.** O histórico fica armazenado exclusivamente no `localStorage` do navegador em uso na chave `vitalnet-proportional-history` (guardando apenas tipo de cálculo, data, total e resumo numérico, sem nome, CPF ou contrato), e a aba de mensagem selecionada é lembrada na chave `vitalnet-proportional-channel`.
+- **Aviso de acesso opcional.** Se a variável de ambiente `VITE_ACCESS_NOTIFY_URL` estiver definida no build, o app dispara uma vez por sessão um `POST` sem corpo para essa URL. Nenhum dado da simulação ou do cliente é enviado; o que o receptor registra (como data, hora e IP) depende do próprio endpoint. Detalhes em [Variáveis de ambiente](#variáveis-de-ambiente).
+- **Não indexação.** O `index.html` traz `<meta name="robots" content="noindex, nofollow, noarchive">` e o `render.yaml` envia o cabeçalho `X-Robots-Tag` equivalente, para que o site não apareça em buscadores. Isso não é controle de acesso: quem tiver o endereço consegue abrir o app.
+- **Preferências e histórico local.** O histórico fica armazenado exclusivamente no `localStorage` do navegador em uso na chave `vitalnet-proportional-history` (guardando apenas tipo de cálculo, data, total e resumo numérico, sem nome, CPF ou contrato), e a aba de mensagem selecionada é lembrada na chave `vitalnet-proportional-channel`. O histórico guarda também o resumo do cálculo (dias, valor bruto e valor arredondado).
 - Em computadores compartilhados, use **Limpar tudo** na gaveta de histórico ao fim do turno. O histórico não sincroniza entre aparelhos.
 - Em abas anônimas ou com o armazenamento bloqueado, o app continua funcionando normalmente, apenas sem persistir histórico ou preferência de aba.
 - A única chamada externa padrão é o carregamento das fontes do Google Fonts.
@@ -331,6 +380,11 @@ Ao mudar uma regra, ajuste também os textos do modal "Como funciona o cálculo"
 - **`public/favicon.svg` é redundante.** O Vite está configurado com `publicDir: "images"`, então só o conteúdo de `images/` é copiado para o build. A pasta `public/` pode ser removida, ou então o `publicDir` revisto.
 - **Feriados e finais de semana não são calculados.** O operador informa a data efetiva do bloqueio, e a aplicação não consulta calendário.
 - **Valores fixos no código.** Taxa de boleto, divisor e arredondamento não são configuráveis pela interface (veja a seção anterior).
+- **Upgrade aceita "Mensalidade atual" vazia.** O campo é marcado como obrigatório e fica vermelho, mas a validação do cálculo exige apenas `M_atual ≥ 0`; o vazio vira `R$ 0,00`, o cálculo segue válido e as mensagens podem ser copiadas com a diferença errada. Confira o campo antes de enviar.
+- **Repositório sem `.gitignore` e sem `package-lock.json`.** Há risco de versionar `node_modules/` e `dist/` por engano, e as versões das dependências não ficam travadas (por isso a CI usa `npm install`).
+- **Sem arquivo de licença.** O código não declara licença; o uso é restrito à empresa.
+- **Histórico sem edição.** Só é possível salvar e limpar tudo; não há exclusão individual nem reabertura de uma simulação salva.
+- **Aviso de acesso expõe a URL.** A `VITE_ACCESS_NOTIFY_URL` vai no bundle público (veja [Variáveis de ambiente](#variáveis-de-ambiente)).
 - **Reativação não exige ordem de datas.** Datas fora do fluxo normal geram apenas aviso, para que o operador possa tratar casos excepcionais.
 
 ## Boas práticas de atendimento
