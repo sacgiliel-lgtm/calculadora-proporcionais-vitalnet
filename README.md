@@ -192,14 +192,14 @@ A aplicação separa **erros** (bloqueiam a geração das mensagens e o salvamen
 |----------|:----:|---------------|
 | Campo obrigatório vazio | Erro | Campo em vermelho, badge `Campo vazio` e mensagem orientativa |
 | Mensalidade ≤ 0 (Reativação e Troca de vencimento) | Erro | Cálculo marcado como inválido |
+| Upgrade: mensalidade atual vazia ou ≤ 0 | Erro | Cálculo inválido (o campo não é mais lido como `R$ 0,00`) |
+| Reativação: total calculado de `R$ 0,00` (sem dias cobráveis, ou subtotal abaixo de R$ 2,50, que arredonda para zero) | Erro | Cálculo inválido, com o aviso específico **"Total zerado"** no painel de resultado |
 | Troca de vencimento: novo vencimento não posterior ao atual | Erro | Cálculo inválido (0 dias adicionais) |
 | Upgrade: nova mensalidade não superior à atual | Erro | Cálculo inválido |
 | Upgrade: próximo vencimento sem dias restantes | Erro | Cálculo inválido (0 dias) |
 | Reativação: bloqueio **antes** do vencimento | Aviso | Campo em amarelo, badge `Confira`; nenhum dia de uso pós-vencimento é contado |
 | Reativação: reativação **depois** do próximo vencimento | Aviso | Campo em amarelo, badge `Confira`; nenhum dia futuro é contado |
 | Reativação: próximo vencimento a **mais de 30 dias** da reativação | Aviso | Campo em amarelo; a contagem futura é limitada a 30 dias (a mensagem informa o teto) |
-
-> **Atenção (Upgrade de plano):** o campo *Mensalidade atual* aparece em vermelho quando vazio, mas o cálculo não é bloqueado: o valor vazio é lido como `R$ 0,00` e o proporcional passa a incidir sobre a nova mensalidade inteira. Preencha sempre os dois valores (veja [Limitações conhecidas](#limitações-conhecidas)).
 
 Enquanto houver erro, os botões **Salvar simulação no histórico**, **Copiar mensagem** e **Copiar p/ Protocolo** ficam desabilitados e a caixa de texto permanece vazia. Isso evita copiar um texto com `R$ 0,00` e datas `—`. Os avisos de data aparecem também como resumo no painel de resultado, e o cálculo segue disponível.
 
@@ -228,6 +228,9 @@ Enquanto houver erro, os botões **Salvar simulação no histórico**, **Copiar 
   - **Protocolo / ERP:** resumo técnico em linha única otimizado para colar no relato do atendimento no Voalle, mantendo os valores bruto e arredondado. Pode ser copiado a qualquer momento pelo botão de atalho **`Copiar p/ Protocolo`**, mesmo enquanto outra aba estiver ativa.
   - **Formal / E-mail:** texto estruturado para comunicação formal ao assinante, também apresentando diretamente o valor final arredondado.
   - **Aviso interno no rodapé do painel:** lembra o atendente quando o texto exibe apenas o valor final arredondado (abas de cliente) ou ambos os valores (aba de protocolo).
+- **Cópia que funciona também em HTTP:** a Clipboard API só opera em HTTPS ou `localhost`. Ao abrir o app pelo IP da rede (`http://IP:5173`) ou se a API falhar, a cópia usa automaticamente um método alternativo (`execCommand("copy")`). Só se ambos falharem aparece o aviso para copiar manualmente.
+- **Virada do dia:** a data de "hoje" é reconferida ao voltar para a aba e a cada minuto. Quando o dia muda com o app aberto, a **Data da reativação** (se ainda for a data do dia anterior) e as **datas de exemplo não editadas** passam para o novo dia, e um aviso informa a troca. No Upgrade, a data inicial (campo da troca do equipamento vazio) também passa a usar o novo dia. Datas que o operador alterou são preservadas; a única exceção é uma reativação digitada que coincida exatamente com a data do dia anterior, que é tratada como o valor padrão.
+- **Histórico à prova de dados inválidos:** ao carregar, cada registro é validado; os incompletos ou adulterados são descartados em vez de travar a tela, e ids repetidos de versões antigas recebem um id novo. Os registros novos usam `crypto.randomUUID()` (com alternativa em HTTP).
 - **Dicas contextuais (`?`)** em campos cuja regra não é óbvia, como o *Vencimento do boleto considerado*.
 - **Modal "Como funciona o cálculo":** explica passo a passo a conta com os valores reais da simulação ativa. Fecha pelo `×`, por clique fora ou pela tecla `Esc`.
 - **Histórico local persistente:** guarda até **60** simulações, as mais recentes primeiro. Cada registro guarda o tipo de cálculo, a data do salvamento, o total e um resumo numérico. Abre numa **gaveta lateral** (fecha com `×`, clique fora ou `Esc`) e permite limpar tudo, com confirmação do navegador. Não há exclusão individual nem reabertura de um registro no formulário.
@@ -258,7 +261,8 @@ calculadora-proporcionais-vitalnet/
 ├── src/
 │   ├── App.tsx                # Todo o app em um só arquivo (~1.500 linhas): cálculos, estados, validações, comparativo, modal, gaveta de histórico e mensagens por canal
 │   ├── index.css              # Estilos globais, tema, responsividade e estados de validação (~2.260 linhas)
-│   └── main.tsx               # Ponto de entrada React
+│   ├── main.tsx               # Ponto de entrada React
+│   └── vite-env.d.ts          # Tipos do Vite e da variável VITE_ACCESS_NOTIFY_URL
 ├── index.html                 # Documento HTML raiz (pt-BR, meta tags, `noindex` e favicon)
 ├── package.json               # Dependências e scripts
 ├── render.yaml                # Blueprint de deploy no Render (site estático, rewrite e cabeçalho X-Robots-Tag)
@@ -284,7 +288,7 @@ npm install
 npm run dev
 ```
 
-Acesse o endereço exibido no terminal (normalmente `http://localhost:5173`). O servidor escuta em `0.0.0.0`, então também pode ser aberto por outros dispositivos da mesma rede, como um celular, usando o IP da máquina.
+Acesse o endereço exibido no terminal (normalmente `http://localhost:5173`). O servidor escuta em `0.0.0.0`, então também pode ser aberto por outros dispositivos da mesma rede, como um celular, usando o IP da máquina. Nesse acesso por HTTP os botões de copiar continuam funcionando, pela alternativa descrita em [Funcionalidades da interface](#funcionalidades-da-interface).
 
 ## Scripts disponíveis
 
@@ -337,9 +341,10 @@ VITE_ACCESS_NOTIFY_URL=https://exemplo.interno/aviso-de-acesso
 
 Comportamento do aviso:
 
-- É enviado no máximo **uma vez por sessão do navegador** (controle pela chave `vitalnet-notified` no `sessionStorage`).
-- A requisição é um `POST` com `keepalive`, **sem corpo e sem dados da simulação ou do cliente**.
-- Falhas são ignoradas em silêncio. Se o endpoint não aceitar a origem do app (CORS) ou estiver fora do ar, a chamada falha e o aviso pode ser reenviado nos carregamentos seguintes da mesma sessão.
+- É enviado no máximo **uma vez por sessão do navegador**. A sessão é marcada (chave `vitalnet-notified` no `sessionStorage`) **antes** do envio, então uma falha não gera reenvios.
+- A requisição é um `POST` com `keepalive` e `mode: "no-cors"`, **sem corpo e sem dados da simulação ou do cliente**. Como o app não lê a resposta, o endpoint **não precisa configurar CORS**.
+- Só valores que começam com `http://` ou `https://` são aceitos; qualquer outro valor é ignorado.
+- Falhas são ignoradas em silêncio e não há nova tentativa na mesma sessão. Se o endpoint estiver fora do ar, aquele acesso não é registrado.
 - Como a URL vai embutida no código publicado, **qualquer pessoa que abra o site consegue lê-la**. Não use endereços com token ou segredo.
 
 ## Como alterar as regras de negócio
@@ -355,9 +360,10 @@ Todas as regras ficam em `src/App.tsx`:
 | Valores monetários de exemplo | Objeto `DEFAULTS` |
 | Datas de exemplo (relativas a hoje) | Função `getDefaultDates` |
 | Textos por canal (`whatsapp`, `protocolo`, `formal`) | Objeto `messagesByChannel` (`useMemo`) |
-| Limite do histórico (60) | `.slice(0, 60)` em `save` |
+| Limite do histórico (60) | Constante `HISTORY_LIMIT` |
 | Tempo de exibição dos avisos (4,5 s) | `setTimeout(..., 4500)` no efeito de `toast` |
-| Variável do aviso de acesso | `VITE_ACCESS_NOTIFY_URL`, no primeiro `useEffect` de `App` |
+| Variável do aviso de acesso | `VITE_ACCESS_NOTIFY_URL`, no efeito "Aviso de acesso" de `App` (tipo em `src/vite-env.d.ts`) |
+| Intervalo de checagem da virada do dia (60 s) | `setInterval(check, 60000)` no efeito de `currentDay` |
 | Chaves de armazenamento | `localStorage`: `"vitalnet-proportional-history"` e `"vitalnet-proportional-channel"`; `sessionStorage`: `"vitalnet-notified"` |
 | Cores e tipografia | Variáveis `:root` em `src/index.css` |
 
@@ -380,7 +386,6 @@ Ao mudar uma regra, ajuste também os textos do modal "Como funciona o cálculo"
 - **`public/favicon.svg` é redundante.** O Vite está configurado com `publicDir: "images"`, então só o conteúdo de `images/` é copiado para o build. A pasta `public/` pode ser removida, ou então o `publicDir` revisto.
 - **Feriados e finais de semana não são calculados.** O operador informa a data efetiva do bloqueio, e a aplicação não consulta calendário.
 - **Valores fixos no código.** Taxa de boleto, divisor e arredondamento não são configuráveis pela interface (veja a seção anterior).
-- **Upgrade aceita "Mensalidade atual" vazia.** O campo é marcado como obrigatório e fica vermelho, mas a validação do cálculo exige apenas `M_atual ≥ 0`; o vazio vira `R$ 0,00`, o cálculo segue válido e as mensagens podem ser copiadas com a diferença errada. Confira o campo antes de enviar.
 - **Repositório sem `.gitignore` e sem `package-lock.json`.** Há risco de versionar `node_modules/` e `dist/` por engano, e as versões das dependências não ficam travadas (por isso a CI usa `npm install`).
 - **Sem arquivo de licença.** O código não declara licença; o uso é restrito à empresa.
 - **Histórico sem edição.** Só é possível salvar e limpar tudo; não há exclusão individual nem reabertura de uma simulação salva.
