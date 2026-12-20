@@ -46,6 +46,43 @@ const round5 = (n: number) => Math.round(n / 5) * 5;
 // Reativação: teto de dias cobrados entre a reativação e o próximo vencimento
 const MAX_FUTURE_DAYS = 30;
 const safe = (n: number) => Number(n.toFixed(2));
+const HISTORY_LIMIT = 60;
+const HISTORY_KEY = "vitalnet-proportional-history";
+
+// Id único: randomUUID só existe em contexto seguro (HTTPS/localhost), então há alternativa
+const newId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+// Copia para a área de transferência. A Clipboard API exige HTTPS/localhost; em HTTP (ex.: acesso pelo IP da
+// rede) ou se ela falhar, usa o método antigo com um textarea temporário e execCommand("copy").
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    /* segue para o método alternativo */
+  }
+  const previous = document.activeElement as HTMLElement | null;
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+  document.body.appendChild(area);
+  try {
+    area.select();
+    area.setSelectionRange(0, text.length);
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    document.body.removeChild(area);
+    previous?.focus?.();
+  }
+}
 
 const DEFAULTS = {
   monthly: "80,00",
@@ -59,8 +96,7 @@ const addDaysISO = (date: string, days: number) => {
   result.setDate(result.getDate() + days);
   return `${result.getFullYear()}-${String(result.getMonth() + 1).padStart(2, "0")}-${String(result.getDate()).padStart(2, "0")}`;
 };
-const getDefaultDates = () => {
-  const reference = today();
+const getDefaultDates = (reference: string = today()) => {
   return {
     due: addDaysISO(reference, -8),
     blocked: reference,
@@ -114,6 +150,33 @@ const modes: { id: Mode; label: string; short: string; badge: string; icon: JSX.
     ),
   },
 ];
+
+// Lê o histórico do localStorage validando cada item: um registro incompleto ou adulterado é descartado
+// em vez de derrubar a tela. Ids repetidos (versões antigas usavam Date.now()) recebem um id novo.
+const MODE_IDS: Mode[] = ["reativacao", "vencimento", "upgrade"];
+const loadHistory = (): Saved[] => {
+  try {
+    const raw = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+    if (!Array.isArray(raw)) return [];
+    const seen = new Set<string>();
+    const items: Saved[] = [];
+    for (const entry of raw) {
+      if (!entry || typeof entry !== "object") continue;
+      const { id, mode, title, total, date, details } = entry as Record<string, unknown>;
+      if (!MODE_IDS.includes(mode as Mode)) continue;
+      if (typeof total !== "number" || !Number.isFinite(total)) continue;
+      if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      if (typeof title !== "string" || typeof details !== "string") continue;
+      let uid = typeof id === "string" && id ? id : newId();
+      if (seen.has(uid)) uid = newId();
+      seen.add(uid);
+      items.push({ id: uid, mode: mode as Mode, title, total, date, details });
+    }
+    return items.slice(0, HISTORY_LIMIT);
+  } catch {
+    return [];
+  }
+};
 
 function Field({
   label,
@@ -251,29 +314,66 @@ export default function App() {
   });
   const [copied, setCopied] = useState(false);
   const [copiedProtocol, setCopiedProtocol] = useState(false);
-  const [history, setHistory] = useState<Saved[]>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("vitalnet-proportional-history") || "[]");
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  });
+  const [history, setHistory] = useState<Saved[]>(loadHistory);
   const [showHistory, setShowHistory] = useState(false);
   const [showHowItWorks, setShowHowItWorks] = useState(false);
   const [toast, setToast] = useState("");
 
+  // Aviso de acesso (opcional): no máximo uma vez por sessão. A sessão é marcada ANTES do envio e a
+  // requisição é "no-cors" (não lemos a resposta), então um endpoint sem CORS não causa reenvios.
   useEffect(() => {
-  const url = (import.meta as { env?: { VITE_ACCESS_NOTIFY_URL?: string } }).env?.VITE_ACCESS_NOTIFY_URL;
-  if (!url || sessionStorage.getItem("vitalnet-notified")) return;
-  fetch(url, { method: "POST", keepalive: true })
-    .then(() => sessionStorage.setItem("vitalnet-notified", "1"))
-    .catch(() => {});
-}, []);
+    const url = import.meta.env.VITE_ACCESS_NOTIFY_URL;
+    if (!url || !/^https?:\/\//i.test(url)) return;
+    try {
+      if (sessionStorage.getItem("vitalnet-notified")) return;
+      sessionStorage.setItem("vitalnet-notified", "1");
+    } catch {
+      /* sessionStorage indisponível: envia mesmo assim */
+    }
+    fetch(url, { method: "POST", mode: "no-cors", keepalive: true }).catch(() => {});
+  }, []);
+
+  // "Hoje" não fica preso ao momento em que a página abriu: confere ao voltar para a aba e a cada minuto
+  const [currentDay, setCurrentDay] = useState(() => today());
+  const prevDayRef = useRef(currentDay);
+  useEffect(() => {
+    const check = () => {
+      const t = today();
+      setCurrentDay((prev) => (prev === t ? prev : t));
+    };
+    const timer = window.setInterval(check, 60000);
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+
+  // Quando o dia vira: a data da reativação (se ainda era "hoje") e as datas de exemplo não editadas acompanham
+  useEffect(() => {
+    const prev = prevDayRef.current;
+    if (prev === currentDay) return;
+    prevDayRef.current = currentDay;
+    const d = getDefaultDates(currentDay);
+    let changed = false;
+    if (reactivation === prev) {
+      setReactivation(currentDay);
+      changed = true;
+    }
+    if (sampleFlags.due) { setDue(d.due); changed = true; }
+    if (sampleFlags.blocked) { setBlocked(d.blocked); changed = true; }
+    if (sampleFlags.nextDue) { setNextDue(d.nextDue); changed = true; }
+    if (sampleFlags.oldDue) { setOldDue(d.oldDue); changed = true; }
+    if (sampleFlags.newDue) { setNewDue(d.newDue); changed = true; }
+    if (sampleFlags.upgradeDue) { setUpgradeDue(d.upgradeDue); changed = true; }
+    if (changed) setToast("O dia virou: a data da reativação e as datas de exemplo foram atualizadas para hoje.");
+  }, [currentDay]);
 
   useEffect(() => {
     try {
-      localStorage.setItem("vitalnet-proportional-history", JSON.stringify(history));
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
     } catch {
       /* armazenamento indisponível (ex.: aba privada): segue sem persistir */
     }
@@ -354,6 +454,7 @@ export default function App() {
       const futureDaysRaw = reactivation && nextDue ? Math.max(0, dayDiff(reactivation, nextDue) + 1) : 0;
       const futureDays = Math.min(futureDaysRaw, MAX_FUTURE_DAYS);
       const futureCapped = futureDaysRaw > MAX_FUTURE_DAYS;
+      const baseValid = m > 0 && !!due && !!blocked && !!reactivation && !!nextDue;
       const used = safe(daily * usedDays),
         future = safe(daily * futureDays),
         raw = safe(used + future),
@@ -371,7 +472,9 @@ export default function App() {
         raw,
         rounded,
         total: rounded,
-        valid: m > 0 && baseUsedDays >= 0 && safeExtraDays >= 0 && futureDays >= 0 && !!due && !!blocked && !!reactivation && !!nextDue,
+        // Total zerado (sem dias cobráveis, ou subtotal < R$ 2,50 que arredonda para 0) não gera mensagem
+        valid: baseValid && rounded > 0,
+        zeroTotal: baseValid && rounded <= 0,
       };
     }
     if (mode === "vencimento") {
@@ -385,13 +488,13 @@ export default function App() {
     }
     const difference = safe(newM - oldM),
       daily = safe(difference / 30),
-      start = equipmentDate || today();
+      start = equipmentDate || currentDay;
     const days = upgradeDue && start ? Math.max(0, dayDiff(start, upgradeDue)) : 0;
     const raw = safe(daily * days),
       rounded = round5(raw),
       total = safe(newM + rounded);
-    return { difference, daily, days, start, raw, rounded, total, valid: oldM >= 0 && newM > oldM && !!upgradeDue && days > 0 };
-  }, [mode, m, due, blocked, reactivation, nextDue, extraDays, oldDue, newDue, oldM, newM, equipmentDate, upgradeDue]);
+    return { difference, daily, days, start, raw, rounded, total, valid: oldM > 0 && newM > oldM && !!upgradeDue && days > 0 };
+  }, [mode, m, due, blocked, reactivation, nextDue, extraDays, oldDue, newDue, oldM, newM, equipmentDate, upgradeDue, currentDay]);
 
   const messagesByChannel = useMemo<Record<MessageChannel, string>>(() => {
     // Sem dados válidos não existe mensagem: evita copiar um texto com "R$ 0,00" e datas "—"
@@ -431,12 +534,16 @@ export default function App() {
 
   const save = () => {
     if (!(calc as any).valid) {
-      setToast("Preencha os campos obrigatórios e confira as datas.");
+      setToast(
+        (calc as any).zeroTotal
+          ? "O total calculado é R$ 0,00. Confira as datas e os dias adicionais."
+          : "Preencha os campos obrigatórios e confira as datas.",
+      );
       return;
     }
     const c = calc as any;
     const item: Saved = {
-      id: String(Date.now()),
+      id: newId(),
       mode,
       title: modes.find((x) => x.id === mode)!.label,
       total: c.total,
@@ -448,7 +555,7 @@ export default function App() {
             ? `${c.days} dias · proporcional ${brl(c.rounded)} + taxa R$ 1,20`
             : `${c.days} dias · proporcional ${brl(c.rounded)}`,
     };
-    setHistory((h) => [item, ...h].slice(0, 60));
+    setHistory((h) => [item, ...h].slice(0, HISTORY_LIMIT));
     setToast("Cálculo salvo no histórico deste dispositivo.");
   };
 
@@ -457,12 +564,11 @@ export default function App() {
       setToast("Preencha os campos obrigatórios para gerar a mensagem.");
       return;
     }
-    try {
-      await navigator.clipboard.writeText(message);
+    if (await copyText(message)) {
       setCopied(true);
       setToast("Mensagem copiada para a área de transferência.");
       setTimeout(() => setCopied(false), 2000);
-    } catch {
+    } else {
       setToast("Não foi possível copiar automaticamente. Selecione o texto e copie.");
     }
   };
@@ -473,12 +579,11 @@ export default function App() {
       setToast("Preencha os campos obrigatórios para gerar o registro.");
       return;
     }
-    try {
-      await navigator.clipboard.writeText(text);
+    if (await copyText(text)) {
       setCopiedProtocol(true);
       setToast("Resumo de protocolo copiado para colar no ERP.");
       setTimeout(() => setCopiedProtocol(false), 2000);
-    } catch {
+    } else {
       setToast("Não foi possível copiar automaticamente. Selecione o texto e copie.");
     }
   };
@@ -1293,7 +1398,13 @@ export default function App() {
                   </div>
                 )}
 
-                {!c.valid && (
+                {!c.valid && c.zeroTotal && (
+                  <div className="validation">
+                    <strong>Total zerado.</strong> Com estas datas não há dias cobráveis, ou o subtotal é menor que R$ 2,50 e arredonda para R$ 0,00. Confira as datas e os dias adicionais.
+                  </div>
+                )}
+
+                {!c.valid && !c.zeroTotal && (
                   <div className="validation">
                     Existem campos obrigatórios vazios ou datas fora de ordem. Revise os campos destacados em vermelho.
                   </div>
