@@ -98,8 +98,8 @@ const addDaysISO = (date: string, days: number) => {
 };
 const getDefaultDates = (reference: string = today()) => {
   return {
-    due: addDaysISO(reference, -8),
-    blocked: addDaysISO(reference, -1),
+    due: addDaysISO(reference, -20),
+    blocked: addDaysISO(reference, -13),
     nextDue: addDaysISO(reference, 23),
     oldDue: reference,
     newDue: addDaysISO(reference, 15),
