@@ -96,11 +96,19 @@ const addDaysISO = (date: string, days: number) => {
   result.setDate(result.getDate() + days);
   return `${result.getFullYear()}-${String(result.getMonth() + 1).padStart(2, "0")}-${String(result.getDate()).padStart(2, "0")}`;
 };
+const addOneMonthISO = (date: string) => {
+  const [year, month, day] = date.split("-").map(Number);
+  const targetMonth = month === 12 ? 1 : month + 1;
+  const targetYear = month === 12 ? year + 1 : year;
+  const lastDay = new Date(targetYear, targetMonth, 0).getDate();
+  return `${targetYear}-${String(targetMonth).padStart(2, "0")}-${String(Math.min(day, lastDay)).padStart(2, "0")}`;
+};
 const getDefaultDates = (reference: string = today()) => {
+  const due = addDaysISO(reference, -20);
   return {
-    due: addDaysISO(reference, -20),
+    due,
     blocked: addDaysISO(reference, -13),
-    nextDue: addDaysISO(reference, 23),
+    nextDue: addOneMonthISO(due),
     oldDue: reference,
     newDue: addDaysISO(reference, 15),
     upgradeDue: addDaysISO(reference, 15),
