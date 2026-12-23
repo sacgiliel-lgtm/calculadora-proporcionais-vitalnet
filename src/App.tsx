@@ -147,8 +147,8 @@ const modes: { id: Mode; label: string; short: string; badge: string; icon: JSX.
   },
   {
     id: "upgrade",
-    label: "Upgrade de plano",
-    short: "Diferença proporcional entre planos",
+    label: "Mudança de plano",
+    short: "Upgrade ou downgrade com cálculo proporcional"
     badge: "MUDANÇA DE PLANO",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -864,7 +864,7 @@ export default function App() {
         <div className="notice">
           <span className="notice-icon">ℹ</span>
           <div>
-            O proporcional incide apenas sobre a diferença entre os planos e é cobrado uma única vez junto à próxima mensalidade.
+            O sistema identifica automaticamente a operação: se a nova mensalidade for maior, calcula o proporcional a cobrar (upgrade); se for menor, calcula o desconto proporcional a aplicar uma única vez na próxima mensalidade (downgrade).
           </div>
         </div>
       </>
@@ -1035,12 +1035,12 @@ export default function App() {
         <div className="how-step">
           <span className="how-num">4</span>
           <div>
-            <strong>Total da próxima cobrança</strong>
+            <strong>{c.direction === "downgrade" ? "Desconto na próxima mensalidade" : "Total da próxima cobrança"}</strong>
             <p>
-              Na próxima fatura, o cliente paga a nova mensalidade (<b>{brl(newM)}</b>) mais o proporcional único da mudança de plano (<b>{brl(c.rounded)}</b>).
+              {c.direction === "downgrade" ? <>O desconto proporcional de <b>{brl(c.rounded)}</b> é subtraído da nova mensalidade (<b>{brl(newM)}</b>) uma única vez.</> : <>Na próxima fatura, o cliente paga a nova mensalidade (<b>{brl(newM)}</b>) mais o proporcional único da mudança de plano (<b>{brl(c.rounded)}</b>).</>}
             </p>
             <code>
-              {brl(newM)} + {brl(c.rounded)} = {brl(c.total)}
+              {c.direction === "downgrade" ? brl(newM) + " − " + brl(c.rounded) + " = " + brl(c.total) : brl(newM) + " + " + brl(c.rounded) + " = " + brl(c.total)}
             </code>
           </div>
         </div>
@@ -1137,7 +1137,7 @@ export default function App() {
           <div className="welcome-row">
             <div>
               <span className="section-kicker">MÓDULO ATIVO</span>
-              <h2>{activeModeObj.label}</h2>
+              <h2>{mode === "upgrade" && c.direction === "downgrade" ? "Downgrade de plano" : mode === "upgrade" && c.direction === "upgrade" ? "Upgrade de plano" : activeModeObj.label}</h2>
               <p>{activeModeObj.short}.</p>
             </div>
             <div className="welcome-actions">
@@ -1319,7 +1319,7 @@ export default function App() {
                         ? "VALOR PROPORCIONAL A PAGAR"
                         : mode === "vencimento"
                           ? "PRÓXIMO PAGAMENTO (COM TAXA)"
-                          : "PRÓXIMA MENSALIDADE + PROPORCIONAL"}
+                          : c.direction === "downgrade" ? "PRÓXIMA MENSALIDADE − DESCONTO" : "PRÓXIMA MENSALIDADE + PROPORCIONAL"}
                     </small>
                     <strong>{brl(c.total)}</strong>
                     <span>
@@ -1327,7 +1327,7 @@ export default function App() {
                         ? "Valor final após arredondamento"
                         : mode === "vencimento"
                           ? "Mensalidade + proporcional + R$ 1,20"
-                          : "Nova mensalidade + proporcional único"}
+                          : c.direction === "downgrade" ? "Nova mensalidade menos desconto proporcional" : "Nova mensalidade + proporcional único"}
                     </span>
                   </div>
                   <div className="total-icon">
@@ -1406,7 +1406,7 @@ export default function App() {
                       ) : (
                         <>
                           <strong>{brl(c.total)}</strong>
-                          <small>1ª fatura · depois {brl(newM)}/mês</small>
+                          <small>{c.direction === "downgrade" ? "1ª fatura com desconto · depois" : "1ª fatura · depois"} {brl(newM)}/mês</small>
                           <em>Venc.: {dateBR(upgradeDue)}</em>
                         </>
                       )}
