@@ -575,7 +575,7 @@ export default function App() {
           ? `${c.usedDays}${c.extraDays > 0 ? ` (${c.baseUsedDays}+${c.extraDays})` : ""} + ${c.futureDays} dias · proporcional ${brl(c.raw)} → ${brl(c.rounded)}`
           : mode === "vencimento"
             ? `${c.days} dias · proporcional ${brl(c.rounded)} + taxa R$ 1,20`
-            : `${c.days} dias · proporcional ${brl(c.rounded)}`,
+            : `${c.days} dias · ${c.direction === "downgrade" ? "desconto" : "proporcional"} ${brl(c.rounded)}`,
     };
     setHistory((h) => [item, ...h].slice(0, HISTORY_LIMIT));
     setToast("Cálculo salvo no histórico deste dispositivo.");
@@ -1423,6 +1423,12 @@ export default function App() {
                 {!c.valid && c.zeroTotal && (
                   <div className="validation">
                     <strong>Total zerado.</strong> Com estas datas não há dias cobráveis, ou o subtotal é menor que R$ 2,50 e arredonda para R$ 0,00. Confira as datas e os dias adicionais.
+                  </div>
+                )}
+
+                {mode === "upgrade" && c.valid && c.discountExceedsInvoice && (
+                  <div className="validation">
+                    <strong>Atenção:</strong> o desconto proporcional calculado ({brl(c.rounded)}) é maior que a nova mensalidade ({brl(newM)}). Confira como o crédito excedente será tratado antes de informar o valor final ao cliente.
                   </div>
                 )}
 
