@@ -1349,7 +1349,7 @@ export default function App() {
                               : c.total > m
                                 ? "is-increase"
                                 : "is-neutral"
-                            : "is-increase"
+                            : c.direction === "downgrade" ? "is-discount" : "is-increase"
                         }`}
                       >
                         {mode === "reativacao"
@@ -1358,7 +1358,7 @@ export default function App() {
                             : `${c.total > m ? "+" : "−"}${brl(Math.abs(safe(c.total - m)))} vs. mensalidade`
                           : mode === "vencimento"
                             ? `+${brl(safe(c.total - m))} no 1º boleto`
-                            : `+${brl(c.rounded)} único + ${brl(c.difference)}/mês`}
+                            : c.direction === "downgrade" ? "−" + brl(c.rounded) + " de desconto · " + brl(c.difference) + "/mês a menos" : `+${brl(c.rounded)} único + ${brl(c.difference)}/mês`}
                       </span>
                     )}
                   </div>
