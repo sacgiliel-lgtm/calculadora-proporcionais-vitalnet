@@ -532,6 +532,19 @@ export default function App() {
       };
     }
     const c = calc as any;
+    if (c.direction === "downgrade") {
+      const whatsapp = "Conforme solicitado, a alteração do seu plano de " + brl(oldM) + " para " + brl(newM) + " gera uma redução no valor da mensalidade.\n\n" +
+        "Será concedido um desconto proporcional referente aos " + c.days + " dias considerados (" + dateBR(c.start) + " até " + dateBR(upgradeDue) + ").\n\n" +
+        "Nova mensalidade: " + brl(newM) + "\nDesconto proporcional: " + brl(c.rounded) + "\n\n" +
+        "O desconto será aplicado uma única vez na próxima mensalidade, com vencimento em " + dateBR(upgradeDue) + ". O valor estimado após o desconto será de *" + brl(c.total) + "*." +
+        (c.discountExceedsInvoice ? " Atenção: o desconto calculado supera o valor da mensalidade; confira a aplicação do crédito antes de informar o valor final." : "") +
+        "\n\nA partir do ciclo seguinte, a mensalidade será cobrada normalmente pelo valor de " + brl(newM) + ".";
+      return {
+        whatsapp,
+        protocolo: "[CÁLCULO DOWNGRADE DE PLANO] Plano atual: " + brl(oldM) + " → Novo plano: " + brl(newM) + " | Diferença: " + brl(c.difference) + "/mês (" + brl(c.daily) + "/dia) | Base inicial: " + dateBR(c.start) + " | Próx. venc.: " + dateBR(upgradeDue) + " (" + c.days + " dias) | Desconto bruto: " + brl(c.raw) + " → Arredondado: " + brl(c.rounded) + " | Valor após desconto: " + brl(c.total) + ".",
+        formal: "Prezado(a),\n\nConforme solicitado, apresentamos o detalhamento financeiro referente ao downgrade do plano de " + brl(oldM) + " para " + brl(newM) + ".\n\nA diferença entre as mensalidades é de " + brl(c.difference) + " (" + brl(c.daily) + " por dia, considerando a base de 30 dias). Para o período de " + dateBR(c.start) + " até " + dateBR(upgradeDue) + ", correspondente a " + c.days + " dias, o desconto proporcional calculado é de " + brl(c.rounded) + ".\n\n• Nova mensalidade: " + brl(newM) + "\n• Desconto proporcional nesta fatura: " + brl(c.rounded) + "\n• Valor estimado após o desconto: " + brl(c.total) + "\n\nO desconto é aplicado uma única vez na próxima mensalidade. A partir do ciclo seguinte, será cobrado normalmente o valor integral de " + brl(newM) + ".\n\nPermanecemos à disposição para esclarecer qualquer dúvida."
+      };
+    }
     return {
       whatsapp: `Gostaríamos de informar que, ao aceitar o upgrade, a vigência contratual será renovada por mais um ano. Dessa forma, o contrato não poderá ser rescindido antes deste prazo, pois estará sujeito a multa rescisória.\n\nNa mudança de plano, é aplicado um valor proporcional referente ao período até o início do novo ciclo, cobrado junto com a nova mensalidade no próximo vencimento em ${dateBR(upgradeDue)}.\n\nNeste pagamento, você terá:\n\n• ${brl(newM)} referente ao novo plano mensal\n• ${brl(c.rounded)} referente ao proporcional da mudança de plano\n\nTotal da próxima cobrança: *${brl(c.total)}*.\n\n*Importante:* essa cobrança proporcional acontece somente uma vez, por conta da troca de plano. A partir do mês seguinte, você pagará apenas o valor fixo da nova mensalidade, sem adicionais.\n\nSe estiver de acordo, envie uma foto de um documento de identidade com foto e assinatura do titular (CNH aberta ou RG frente e verso, juntamente com o CPF) para gerarmos o link de assinatura com o passo a passo. Assim que estiver assinado, confirmamos a agenda contigo.`,
       protocolo: `[CÁLCULO UPGRADE DE PLANO] Plano atual: ${brl(oldM)} → Novo plano: ${brl(newM)} (dif. ${brl(c.difference)}/mês · ${brl(c.daily)}/dia) | Base inicial: ${dateBR(c.start)} | Próx. venc.: ${dateBR(upgradeDue)} (${c.days} dias) | Prop. bruto: ${brl(c.raw)} → Arredondado: ${brl(c.rounded)} | Total próx. fatura: ${brl(c.total)}.`,
