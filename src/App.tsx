@@ -567,7 +567,7 @@ export default function App() {
     const item: Saved = {
       id: newId(),
       mode,
-      title: modes.find((x) => x.id === mode)!.label,
+      title: mode === "upgrade" ? (c.direction === "downgrade" ? "Downgrade de plano" : "Upgrade de plano") : modes.find((x) => x.id === mode)!.label,
       total: c.total,
       date: today(),
       details:
