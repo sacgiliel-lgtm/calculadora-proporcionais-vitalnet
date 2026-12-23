@@ -147,8 +147,8 @@ const modes: { id: Mode; label: string; short: string; badge: string; icon: JSX.
   },
   {
     id: "upgrade",
-    label: "Upgrade de plano",
-    short: "Diferença proporcional entre planos",
+    label: "Mudança de plano",
+    short: "Upgrade ou downgrade com cálculo proporcional",
     badge: "MUDANÇA DE PLANO",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -494,14 +494,15 @@ export default function App() {
         total = safe(m + rounded + fee);
       return { daily, days, raw, rounded, fee, total, valid: m > 0 && !!oldDue && !!newDue && dayDiff(oldDue, newDue) > 0 };
     }
-    const difference = safe(newM - oldM),
+    const difference = safe(Math.abs(newM - oldM)),
+      direction = newM > oldM ? "upgrade" : newM < oldM ? "downgrade" : "same",
       daily = safe(difference / 30),
       start = equipmentDate || currentDay;
     const days = upgradeDue && start ? Math.max(0, dayDiff(start, upgradeDue)) : 0;
     const raw = safe(daily * days),
       rounded = round5(raw),
-      total = safe(newM + rounded);
-    return { difference, daily, days, start, raw, rounded, total, valid: oldM > 0 && newM > oldM && !!upgradeDue && days > 0 };
+      total = safe(newM + (direction === "downgrade" ? -rounded : rounded));
+    return { difference, direction, daily, days, start, raw, rounded, total, valid: oldM > 0 && newM > 0 && direction !== "same" && !!upgradeDue && days > 0, discountExceedsInvoice: direction === "downgrade" && rounded > newM };
   }, [mode, m, due, blocked, reactivation, nextDue, extraDays, oldDue, newDue, oldM, newM, equipmentDate, upgradeDue, currentDay]);
 
   const messagesByChannel = useMemo<Record<MessageChannel, string>>(() => {
@@ -531,6 +532,19 @@ export default function App() {
       };
     }
     const c = calc as any;
+    if (c.direction === "downgrade") {
+      const whatsapp = "Conforme solicitado, a alteração do seu plano de " + brl(oldM) + " para " + brl(newM) + " gera uma redução no valor da mensalidade.\n\n" +
+        "Será concedido um desconto proporcional referente aos " + c.days + " dias considerados (" + dateBR(c.start) + " até " + dateBR(upgradeDue) + ").\n\n" +
+        "Nova mensalidade: " + brl(newM) + "\nDesconto proporcional: " + brl(c.rounded) + "\n\n" +
+        "O desconto será aplicado uma única vez na próxima mensalidade, com vencimento em " + dateBR(upgradeDue) + ". O valor estimado após o desconto será de *" + brl(c.total) + "*." +
+        (c.discountExceedsInvoice ? " Atenção: o desconto calculado supera o valor da mensalidade; confira a aplicação do crédito antes de informar o valor final." : "") +
+        "\n\nA partir do ciclo seguinte, a mensalidade será cobrada normalmente pelo valor de " + brl(newM) + ".";
+      return {
+        whatsapp,
+        protocolo: "[CÁLCULO DOWNGRADE DE PLANO] Plano atual: " + brl(oldM) + " → Novo plano: " + brl(newM) + " | Diferença: " + brl(c.difference) + "/mês (" + brl(c.daily) + "/dia) | Base inicial: " + dateBR(c.start) + " | Próx. venc.: " + dateBR(upgradeDue) + " (" + c.days + " dias) | Desconto bruto: " + brl(c.raw) + " → Arredondado: " + brl(c.rounded) + " | Valor após desconto: " + brl(c.total) + ".",
+        formal: "Prezado(a),\n\nConforme solicitado, apresentamos o detalhamento financeiro referente ao downgrade do plano de " + brl(oldM) + " para " + brl(newM) + ".\n\nA diferença entre as mensalidades é de " + brl(c.difference) + " (" + brl(c.daily) + " por dia, considerando a base de 30 dias). Para o período de " + dateBR(c.start) + " até " + dateBR(upgradeDue) + ", correspondente a " + c.days + " dias, o desconto proporcional calculado é de " + brl(c.rounded) + ".\n\n• Nova mensalidade: " + brl(newM) + "\n• Desconto proporcional nesta fatura: " + brl(c.rounded) + "\n• Valor estimado após o desconto: " + brl(c.total) + "\n\nO desconto é aplicado uma única vez na próxima mensalidade. A partir do ciclo seguinte, será cobrado normalmente o valor integral de " + brl(newM) + ".\n\nPermanecemos à disposição para esclarecer qualquer dúvida."
+      };
+    }
     return {
       whatsapp: `Gostaríamos de informar que, ao aceitar o upgrade, a vigência contratual será renovada por mais um ano. Dessa forma, o contrato não poderá ser rescindido antes deste prazo, pois estará sujeito a multa rescisória.\n\nNa mudança de plano, é aplicado um valor proporcional referente ao período até o início do novo ciclo, cobrado junto com a nova mensalidade no próximo vencimento em ${dateBR(upgradeDue)}.\n\nNeste pagamento, você terá:\n\n• ${brl(newM)} referente ao novo plano mensal\n• ${brl(c.rounded)} referente ao proporcional da mudança de plano\n\nTotal da próxima cobrança: *${brl(c.total)}*.\n\n*Importante:* essa cobrança proporcional acontece somente uma vez, por conta da troca de plano. A partir do mês seguinte, você pagará apenas o valor fixo da nova mensalidade, sem adicionais.\n\nSe estiver de acordo, envie uma foto de um documento de identidade com foto e assinatura do titular (CNH aberta ou RG frente e verso, juntamente com o CPF) para gerarmos o link de assinatura com o passo a passo. Assim que estiver assinado, confirmamos a agenda contigo.`,
       protocolo: `[CÁLCULO UPGRADE DE PLANO] Plano atual: ${brl(oldM)} → Novo plano: ${brl(newM)} (dif. ${brl(c.difference)}/mês · ${brl(c.daily)}/dia) | Base inicial: ${dateBR(c.start)} | Próx. venc.: ${dateBR(upgradeDue)} (${c.days} dias) | Prop. bruto: ${brl(c.raw)} → Arredondado: ${brl(c.rounded)} | Total próx. fatura: ${brl(c.total)}.`,
@@ -553,7 +567,7 @@ export default function App() {
     const item: Saved = {
       id: newId(),
       mode,
-      title: modes.find((x) => x.id === mode)!.label,
+      title: mode === "upgrade" ? (c.direction === "downgrade" ? "Downgrade de plano" : "Upgrade de plano") : modes.find((x) => x.id === mode)!.label,
       total: c.total,
       date: today(),
       details:
@@ -850,7 +864,7 @@ export default function App() {
         <div className="notice">
           <span className="notice-icon">ℹ</span>
           <div>
-            O proporcional incide apenas sobre a diferença entre os planos e é cobrado uma única vez junto à próxima mensalidade.
+            O sistema identifica automaticamente a operação: se a nova mensalidade for maior, calcula o proporcional a cobrar (upgrade); se for menor, calcula o desconto proporcional a aplicar uma única vez na próxima mensalidade (downgrade).
           </div>
         </div>
       </>
@@ -1021,12 +1035,12 @@ export default function App() {
         <div className="how-step">
           <span className="how-num">4</span>
           <div>
-            <strong>Total da próxima cobrança</strong>
+            <strong>{c.direction === "downgrade" ? "Desconto na próxima mensalidade" : "Total da próxima cobrança"}</strong>
             <p>
-              Na próxima fatura, o cliente paga a nova mensalidade (<b>{brl(newM)}</b>) mais o proporcional único da mudança de plano (<b>{brl(c.rounded)}</b>).
+              {c.direction === "downgrade" ? <>O desconto proporcional de <b>{brl(c.rounded)}</b> é subtraído da nova mensalidade (<b>{brl(newM)}</b>) uma única vez.</> : <>Na próxima fatura, o cliente paga a nova mensalidade (<b>{brl(newM)}</b>) mais o proporcional único da mudança de plano (<b>{brl(c.rounded)}</b>).</>}
             </p>
             <code>
-              {brl(newM)} + {brl(c.rounded)} = {brl(c.total)}
+              {c.direction === "downgrade" ? brl(newM) + " − " + brl(c.rounded) + " = " + brl(c.total) : brl(newM) + " + " + brl(c.rounded) + " = " + brl(c.total)}
             </code>
           </div>
         </div>
@@ -1123,7 +1137,7 @@ export default function App() {
           <div className="welcome-row">
             <div>
               <span className="section-kicker">MÓDULO ATIVO</span>
-              <h2>{activeModeObj.label}</h2>
+              <h2>{mode === "upgrade" && c.direction === "downgrade" ? "Downgrade de plano" : mode === "upgrade" && c.direction === "upgrade" ? "Upgrade de plano" : activeModeObj.label}</h2>
               <p>{activeModeObj.short}.</p>
             </div>
             <div className="welcome-actions">
@@ -1305,7 +1319,7 @@ export default function App() {
                         ? "VALOR PROPORCIONAL A PAGAR"
                         : mode === "vencimento"
                           ? "PRÓXIMO PAGAMENTO (COM TAXA)"
-                          : "PRÓXIMA MENSALIDADE + PROPORCIONAL"}
+                          : c.direction === "downgrade" ? "PRÓXIMA MENSALIDADE − DESCONTO" : "PRÓXIMA MENSALIDADE + PROPORCIONAL"}
                     </small>
                     <strong>{brl(c.total)}</strong>
                     <span>
@@ -1313,7 +1327,7 @@ export default function App() {
                         ? "Valor final após arredondamento"
                         : mode === "vencimento"
                           ? "Mensalidade + proporcional + R$ 1,20"
-                          : "Nova mensalidade + proporcional único"}
+                          : c.direction === "downgrade" ? "Nova mensalidade menos desconto proporcional" : "Nova mensalidade + proporcional único"}
                     </span>
                   </div>
                   <div className="total-icon">
@@ -1335,7 +1349,7 @@ export default function App() {
                               : c.total > m
                                 ? "is-increase"
                                 : "is-neutral"
-                            : "is-increase"
+                            : c.direction === "downgrade" ? "is-discount" : "is-increase"
                         }`}
                       >
                         {mode === "reativacao"
@@ -1344,7 +1358,7 @@ export default function App() {
                             : `${c.total > m ? "+" : "−"}${brl(Math.abs(safe(c.total - m)))} vs. mensalidade`
                           : mode === "vencimento"
                             ? `+${brl(safe(c.total - m))} no 1º boleto`
-                            : `+${brl(c.rounded)} único + ${brl(c.difference)}/mês`}
+                            : c.direction === "downgrade" ? "−" + brl(c.rounded) + " de desconto · " + brl(c.difference) + "/mês a menos" : `+${brl(c.rounded)} único + ${brl(c.difference)}/mês`}
                       </span>
                     )}
                   </div>
@@ -1392,7 +1406,7 @@ export default function App() {
                       ) : (
                         <>
                           <strong>{brl(c.total)}</strong>
-                          <small>1ª fatura · depois {brl(newM)}/mês</small>
+                          <small>{c.direction === "downgrade" ? "1ª fatura com desconto · depois" : "1ª fatura · depois"} {brl(newM)}/mês</small>
                           <em>Venc.: {dateBR(upgradeDue)}</em>
                         </>
                       )}
