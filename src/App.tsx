@@ -494,14 +494,15 @@ export default function App() {
         total = safe(m + rounded + fee);
       return { daily, days, raw, rounded, fee, total, valid: m > 0 && !!oldDue && !!newDue && dayDiff(oldDue, newDue) > 0 };
     }
-    const difference = safe(newM - oldM),
+    const difference = safe(Math.abs(newM - oldM)),
+      direction = newM > oldM ? "upgrade" : newM < oldM ? "downgrade" : "same",
       daily = safe(difference / 30),
       start = equipmentDate || currentDay;
     const days = upgradeDue && start ? Math.max(0, dayDiff(start, upgradeDue)) : 0;
     const raw = safe(daily * days),
       rounded = round5(raw),
-      total = safe(newM + rounded);
-    return { difference, daily, days, start, raw, rounded, total, valid: oldM > 0 && newM > oldM && !!upgradeDue && days > 0 };
+      total = safe(newM + (direction === "downgrade" ? -rounded : rounded));
+    return { difference, direction, daily, days, start, raw, rounded, total, valid: oldM > 0 && newM > 0 && direction !== "same" && !!upgradeDue && days > 0, discountExceedsInvoice: direction === "downgrade" && rounded > newM };
   }, [mode, m, due, blocked, reactivation, nextDue, extraDays, oldDue, newDue, oldM, newM, equipmentDate, upgradeDue, currentDay]);
 
   const messagesByChannel = useMemo<Record<MessageChannel, string>>(() => {
