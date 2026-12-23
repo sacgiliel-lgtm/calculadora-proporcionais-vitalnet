@@ -148,7 +148,7 @@ const modes: { id: Mode; label: string; short: string; badge: string; icon: JSX.
   {
     id: "upgrade",
     label: "Mudança de plano",
-    short: "Upgrade ou downgrade com cálculo proporcional"
+    short: "Upgrade ou downgrade com cálculo proporcional",
     badge: "MUDANÇA DE PLANO",
     icon: (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
