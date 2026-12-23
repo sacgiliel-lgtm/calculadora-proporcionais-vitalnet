@@ -16,7 +16,7 @@ Aplicação web **interna** da **Vital Net Telecom** para a equipe de **Atendime
 - [Módulos e regras de cálculo](#módulos-e-regras-de-cálculo)
   - [1. Reativação](#1-reativação)
   - [2. Troca de vencimento](#2-troca-de-vencimento)
-  - [3. Upgrade de plano](#3-upgrade-de-plano)
+  - [3. Mudança de plano (Upgrade e Downgrade)](#3-mudança-de-plano-upgrade-e-downgrade)
 - [Validações e avisos](#validações-e-avisos)
 - [Funcionalidades da interface](#funcionalidades-da-interface)
 - [Tecnologias](#tecnologias)
@@ -141,48 +141,63 @@ Depois do ajuste, o cliente volta a pagar só a mensalidade, no novo dia de venc
 
 > As mensagens ao cliente deste módulo **detalham a taxa de R$ 1,20** (mensalidade + proporcional + taxa) e pedem a confirmação do assinante antes da alteração.
 
-### 3. Upgrade de plano
+### 3. Mudança de plano (Upgrade e Downgrade)
 
-Usado na migração para um plano superior (modelo pré-pago). Cobra proporcionalmente **apenas a diferença** entre os planos até o próximo vencimento, somada à nova mensalidade, **uma única vez**.
+O módulo identifica automaticamente a operação pela comparação das mensalidades. Quando a nova mensalidade é maior, calcula um **upgrade**; quando é menor, calcula um **downgrade**. Valores iguais não geram cálculo válido. Em ambos os casos, a base é somente a diferença entre os planos, proporcional aos dias entre a data inicial considerada e o próximo vencimento.
 
 **Entradas**
 
 | Campo | Símbolo | Obrigatório | Observação |
 |-------|:-------:|:-----------:|------------|
-| Mensalidade atual | `M_atual` | Sim | |
-| Nova mensalidade | `M_nova` | Sim | Deve ser **maior** que a atual |
-| Data da troca do equipamento | `D_equip` | Não | Se vazio, usa a data de hoje |
-| Próximo vencimento | `D_venc` | Sim | |
+| Mensalidade atual | `M_atual` | Sim | Deve ser maior que zero |
+| Nova mensalidade | `M_nova` | Sim | Deve ser maior que zero e diferente da atual |
+| Data da troca do equipamento | `D_inicio` | Não | Se vazio, usa a data atual do sistema |
+| Próximo vencimento | `D_venc` | Sim | Deve ser posterior à data inicial considerada |
 
-**Fórmulas**
+**Fórmulas comuns**
 
 ```text
 1. Diferença mensal e valor diário
-   Diferenca = M_nova - M_atual
+   Diferenca = abs(M_nova - M_atual)
    V_dia     = Diferenca / 30
 
-2. Dias restantes (D_inicio = D_equip, ou hoje se o campo estiver vazio)
+2. Dias restantes (D_inicio = data da troca do equipamento, ou hoje se vazio)
    Dias_rest = max(0, D_venc - D_inicio)
 
 3. Proporcional
    V_bruto = Dias_rest * V_dia
    V_prop  = round5(V_bruto)
-
-4. Próxima cobrança (única vez)
-   Total = M_nova + V_prop
 ```
 
-**Exemplo** — de `R$ 100,00` para `R$ 160,00`, troca em `25/11/2026`, próximo vencimento `10/12/2026`:
+**Upgrade — nova mensalidade maior**
 
 ```text
-Diferenca = 160,00 - 100,00 = R$ 60,00
-V_dia     = 60,00 / 30      = R$ 2,00
-Dias_rest = 10/12 - 25/11   = 15 dias → 15 x 2,00 = R$ 30,00
-V_prop    = round5(30,00)   = R$ 30,00
-Total     = 160,00 + 30,00  = R$ 190,00
+Total da próxima cobrança = M_nova + V_prop
 ```
 
-> As mensagens deste módulo incluem o aviso de **renovação contratual por 12 meses** (com possibilidade de multa rescisória antes do prazo), reforçam que o proporcional é cobrado **uma única vez** e solicitam o documento do titular (CNH ou RG frente e verso, mais CPF) para gerar o link de assinatura.
+Exemplo: de `R$ 100,00` para `R$ 160,00`, com diferença de `R$ 60,00`, valor diário de `R$ 2,00` e 15 dias restantes:
+
+```text
+V_prop = round5(15 x 2,00) = R$ 30,00
+Total  = 160,00 + 30,00   = R$ 190,00
+```
+
+**Downgrade — nova mensalidade menor**
+
+```text
+Valor estimado da próxima mensalidade = M_nova - V_prop
+```
+
+Exemplo: de `R$ 160,00` para `R$ 100,00`, com diferença de `R$ 60,00`, valor diário de `R$ 2,00` e 15 dias restantes:
+
+```text
+Desconto = round5(15 x 2,00) = R$ 30,00
+Total    = 100,00 - 30,00   = R$ 70,00
+```
+
+O valor proporcional (acréscimo no upgrade ou desconto no downgrade) é aplicado **uma única vez** na próxima mensalidade. A partir do ciclo seguinte, a cobrança volta ao valor integral da nova mensalidade. Se o desconto calculado superar a nova mensalidade, a interface exibe um alerta para conferência do crédito; o sistema não define automaticamente como esse excedente deve ser tratado.
+
+> No texto de upgrade ao cliente, a aplicação informa a renovação da vigência contratual por mais 12 meses, a possibilidade de multa rescisória antes do prazo e solicita documento com foto, assinatura e CPF do titular para gerar o link de assinatura. As mensagens de downgrade detalham o desconto proporcional e seu efeito na próxima mensalidade.
 
 ## Validações e avisos
 
@@ -192,11 +207,11 @@ A aplicação separa **erros** (bloqueiam a geração das mensagens e o salvamen
 |----------|:----:|---------------|
 | Campo obrigatório vazio | Erro | Campo em vermelho, badge `Campo vazio` e mensagem orientativa |
 | Mensalidade ≤ 0 (Reativação e Troca de vencimento) | Erro | Cálculo marcado como inválido |
-| Upgrade: mensalidade atual vazia ou ≤ 0 | Erro | Cálculo inválido (o campo não é mais lido como `R$ 0,00`) |
+| Mudança de plano: mensalidade atual ou nova vazia/≤ 0 | Erro | Cálculo inválido |
 | Reativação: total calculado de `R$ 0,00` (sem dias cobráveis, ou subtotal abaixo de R$ 2,50, que arredonda para zero) | Erro | Cálculo inválido, com o aviso específico **"Total zerado"** no painel de resultado |
 | Troca de vencimento: novo vencimento não posterior ao atual | Erro | Cálculo inválido (0 dias adicionais) |
-| Upgrade: nova mensalidade não superior à atual | Erro | Cálculo inválido |
-| Upgrade: próximo vencimento sem dias restantes | Erro | Cálculo inválido (0 dias) |
+| Mudança de plano: mensalidade atual igual à nova | Erro | Cálculo inválido (não há diferença para calcular) |
+| Mudança de plano: próximo vencimento sem dias restantes | Erro | Cálculo inválido (0 dias) |
 | Reativação: bloqueio **antes** do vencimento | Aviso | Campo em amarelo, badge `Confira`; nenhum dia de uso pós-vencimento é contado |
 | Reativação: reativação **depois** do próximo vencimento | Aviso | Campo em amarelo, badge `Confira`; nenhum dia futuro é contado |
 | Reativação: próximo vencimento a **mais de 30 dias** da reativação | Aviso | Campo em amarelo; a contagem futura é limitada a 30 dias (a mensagem informa o teto) |
@@ -205,18 +220,19 @@ Enquanto houver erro, os botões **Salvar simulação no histórico**, **Copiar 
 
 ## Funcionalidades da interface
 
-- **Três módulos de cálculo** na barra lateral: Reativação, Troca de vencimento e Upgrade de plano.
+- **Três módulos de cálculo** na barra lateral: Reativação, Troca de vencimento e Mudança de plano (Upgrade ou Downgrade, detectados automaticamente).
 - **Cálculo em tempo real:** memória de cálculo, comparativo e mensagens atualizam a cada digitação.
 - **Dados de exemplo sinalizados:** os campos iniciam com valores demonstrativos marcados com a badge **`Exemplo`** e um banner no topo do formulário. A badge some do campo assim que ele é editado. Os valores monetários de exemplo são `R$ 80,00` (mensalidade), `R$ 100,00` (plano atual) e `R$ 160,00` (novo plano). As **datas de exemplo são relativas ao dia de hoje**, não fixas:
 
   | Campo | Data de exemplo |
   |-------|-----------------|
-  | Vencimento do boleto considerado (Reativação) | hoje − 8 dias |
-  | Data efetiva do bloqueio (Reativação) | hoje |
-  | Próximo vencimento (Reativação) | hoje + 23 dias |
+  | Vencimento do boleto considerado (Reativação) | hoje − 20 dias |
+  | Data efetiva do bloqueio (Reativação) | hoje − 13 dias |
+  | Data da reativação (Reativação) | hoje |
+  | Próximo vencimento (Reativação) | um mês após o vencimento considerado (com ajuste para o último dia do mês, quando necessário) |
   | Vencimento atual (Troca de vencimento) | hoje |
   | Novo vencimento (Troca de vencimento) | hoje + 15 dias |
-  | Próximo vencimento (Upgrade) | hoje + 15 dias |
+  | Próximo vencimento (Mudança de plano) | hoje + 15 dias |
 
   - **`Limpar campos`** zera o formulário do módulo ativo para um novo atendimento.
   - **`Restaurar exemplo`** devolve os valores demonstrativos.
@@ -397,7 +413,7 @@ Ao mudar uma regra, ajuste também os textos do modal "Como funciona o cálculo"
 - Antes de atender um cliente real, use **`Limpar campos`** para que valores de exemplo não permaneçam por engano.
 - Confira o **bloqueio efetivo** no sistema (fins de semana e feriados deslocam a data) antes de preencher a Reativação.
 - Para **desbloqueios** ou dias de uso fora do período normal, use o campo de dias adicionais manuais e confirme a conta no modal.
-- No **Upgrade de plano**, confirme a renovação contratual de 12 meses e solicite a documentação do titular antes de gerar o link de assinatura, como indica o script automático.
+- No **Upgrade de plano**, confirme a renovação contratual de 12 meses e solicite a documentação do titular antes de gerar o link de assinatura, como indica o script automático. No **Downgrade**, confira o desconto aplicado à próxima mensalidade e o alerta de crédito excedente, quando exibido.
 - Use **`Copiar p/ Protocolo`** para registrar rapidamente os valores bruto e arredondado no atendimento do Voalle, e envie ao cliente o texto das abas **WhatsApp** ou **Formal / E-mail**.
 - Use **`Como funciona o cálculo`** para explicar ao assinante como o valor foi composto e para treinar novos colaboradores.
 - Revise valores e datas na mensagem antes de enviá-la ao cliente.
