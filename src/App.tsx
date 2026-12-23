@@ -533,12 +533,13 @@ export default function App() {
     }
     const c = calc as any;
     if (c.direction === "downgrade") {
-      const whatsapp = "Conforme solicitado, a alteração do seu plano de " + brl(oldM) + " para " + brl(newM) + " gera uma redução no valor da mensalidade.\n\n" +
-        "Será concedido um desconto proporcional referente aos " + c.days + " dias considerados (" + dateBR(c.start) + " até " + dateBR(upgradeDue) + ").\n\n" +
+      const whatsapp = "Gostaríamos de informar que, ao aceitar a alteração do plano, a vigência contratual será renovada por mais um ano. Dessa forma, o contrato não poderá ser rescindido antes deste prazo, pois estará sujeito a multa rescisória.\n\n" +
+        "Conforme solicitado, a alteração do seu plano de " + brl(oldM) + " para " + brl(newM) + " gera uma redução no valor da mensalidade. Será concedido um desconto proporcional referente aos " + c.days + " dias considerados (" + dateBR(c.start) + " até " + dateBR(upgradeDue) + ").\n\n" +
         "Nova mensalidade: " + brl(newM) + "\nDesconto proporcional: " + brl(c.rounded) + "\n\n" +
         "O desconto será aplicado uma única vez na próxima mensalidade, com vencimento em " + dateBR(upgradeDue) + ". O valor estimado após o desconto será de *" + brl(c.total) + "*." +
         (c.discountExceedsInvoice ? " Atenção: o desconto calculado supera o valor da mensalidade; confira a aplicação do crédito antes de informar o valor final." : "") +
-        "\n\nA partir do ciclo seguinte, a mensalidade será cobrada normalmente pelo valor de " + brl(newM) + ".";
+        "\n\n*Importante:* esse ajuste proporcional acontece somente uma vez, por conta da troca de plano. A partir do mês seguinte, você pagará apenas o valor fixo da nova mensalidade, sem adicionais.\n\n" +
+        "Se estiver de acordo, envie uma foto de um documento de identidade com foto e assinatura do titular (CNH aberta ou RG frente e verso, juntamente com o CPF) para gerarmos o link de assinatura com o passo a passo. Assim que estiver assinado, confirmamos a agenda contigo.";
       return {
         whatsapp,
         protocolo: "[CÁLCULO DOWNGRADE DE PLANO] Plano atual: " + brl(oldM) + " → Novo plano: " + brl(newM) + " | Diferença: " + brl(c.difference) + "/mês (" + brl(c.daily) + "/dia) | Base inicial: " + dateBR(c.start) + " | Próx. venc.: " + dateBR(upgradeDue) + " (" + c.days + " dias) | Desconto bruto: " + brl(c.raw) + " → Arredondado: " + brl(c.rounded) + " | Valor após desconto: " + brl(c.total) + ".",
